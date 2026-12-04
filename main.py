@@ -117,13 +117,23 @@ def main():
             if not os.path.exists(train_dir_path) or not os.path.exists(test_dir_path):
                 raise FileNotFoundError(f"Pastas de treino ou teste não encontradas.")
 
+            train_dir_path2 = os.path.join(cfg.data.data_path, cfg.data.dataset_name, 'treino+eval')
+            test_dir_path2 = os.path.join(cfg.data.data_path, cfg.data.dataset_name, 'teste+eval')
+            dm2 = DataManager(cfg.data, train_dir=train_dir_path2, train_config=cfg.train, save_crops=args.save_crops)
+
             logger.info("Carregando loader de Treino para extração de features...")
-            eval_train_loader = dm.get_loader(train_dir_path, is_contrastive=False, mode='test')
+            eval_train_loader = dm2.get_loader2(train_dir_path2, is_contrastive=False, mode='test')
             
             logger.info("Carregando loader de Teste...")
-            eval_test_loader = dm.get_loader(test_dir_path, is_contrastive=False, mode='test')
+            eval_test_loader = dm2.get_loader2(test_dir_path2, is_contrastive=False, mode='test')
 
-            evaluator = LinearEvaluator(cfg, eval_train_loader, eval_test_loader, average=args.f1[0], max_iter=args.max_iter, eval_epochs = args.eval_epochs, feature_types=args.feature_types)
+            evaluator = LinearEvaluator(cfg,
+                                        eval_train_loader,
+                                        eval_test_loader,
+                                        average=args.f1[0],
+                                        max_iter=args.max_iter,
+                                        eval_epochs = args.eval_epochs,
+                                        feature_type=args.feature_types)
             evaluator.run(args.use_pretrained)
 
 if __name__ == '__main__':

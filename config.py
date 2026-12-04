@@ -33,13 +33,6 @@ class ModelConfig:
     feat_dim: int = 128
     use_pretrained: bool = False
 
-    # --- Configuração para as duas cabeças de projeção (gênero / espécie) ---
-    feat_dim_genus: int = 128
-    feat_dim_species: int = 128
-    # Pesos de combinação das duas losses: loss_total = w_genus*L_genus + w_species*L_species
-    loss_weight_genus: float = 1.0
-    loss_weight_species: float = 1.0
-
     model_config_str: str = field(init=False)
 
     def __post_init__(self):
@@ -108,8 +101,6 @@ class Config:
             f"IMG[{self.data.resize_size}]_"
             f"B[{self.data.batch_size}]_"
             f"E[{self.train.epochs}]_"
-            f"WS[{self.model.loss_weight_species}]_"
-            f"WG[{self.model.loss_weight_genus}]_"
             f"USE_PRETRAINED[{self.model.use_pretrained}]_"
             f"{self.model.name}_"
             f"{self.model.method}"

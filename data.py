@@ -196,3 +196,54 @@ class DataManager:
         )
 
         return loader
+
+    def get_loader(self, dataset_path: str, is_contrastive: bool = True, mode: str = 'train'):
+        transform = self.get_transforms(mode='train')
+
+        if is_contrastive:
+            transform = TwoCropTransform(transform)
+
+        dataset = GenusSpeciesImageFolder(root=dataset_path, transform=transform)
+
+        # Guarda referência para permitir consultar num_genus/num_species depois
+        # (ex: para instanciar LinearClassifier de avaliação em cada nível)
+        self.last_dataset = dataset
+
+        batch_size = self.cfg.batch_size
+
+        if mode != 'train':
+            batch_size = 1
+
+        loader = DataLoader(
+            dataset,
+            shuffle=(mode == 'train'),
+            batch_size=batch_size,
+            num_workers=self.cfg.num_workers,
+            pin_memory=True,
+            drop_last=(mode == 'train')
+        )
+
+        return loader
+
+    def get_loader2(self, dataset_path: str, is_contrastive: bool = True, mode: str = 'train'):
+        transform = self.get_transforms(mode='train')
+
+        if is_contrastive:
+            transform = TwoCropTransform(transform)
+
+        dataset = datasets.ImageFolder(root=dataset_path, transform=transform)
+        batch_size = self.cfg.batch_size
+
+        if mode != 'train':
+            batch_size = 1
+
+        loader = DataLoader(
+            dataset,
+            shuffle=(mode == 'train'),
+            batch_size=batch_size,
+            num_workers=self.cfg.num_workers,
+            pin_memory=True,
+            drop_last=(mode == 'train')
+        )
+
+        return loader
