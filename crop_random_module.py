@@ -41,20 +41,20 @@ class RandomCropWithValidation:
 
         return img
 
+    def information_ratio(self, crop, tol=10):
+        pixels = crop.reshape(-1, crop.shape[-1]).astype(np.int16)
+        bg = np.median(pixels, axis=0)  # cor dominante do crop
+        differs = np.abs(pixels - bg).max(axis=1) > tol  # algum canal difere além da tolerância
+        return differs.mean()
+
     def find_crop(self, img_array):
-        for idx in range(10):  # Limitar o número de tentativas
+        for _ in range(10):
             x = random.randint(0, img_array.shape[1] - self.size)
             y = random.randint(0, img_array.shape[0] - self.size)
-
             crop = img_array[y:y + self.size, x:x + self.size]
 
-            information = np.sum(np.all(crop < 255, axis=-1))
-            total_pixels = crop.shape[0] * crop.shape[1]
-
-            if information / total_pixels >= self.min_info_ratio:
+            if self.information_ratio(crop) >= self.min_info_ratio:
                 return Image.fromarray(crop)
-            else:
-                pass
 
         return None
 
