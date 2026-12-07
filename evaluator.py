@@ -58,21 +58,26 @@ class LinearEvaluator:
         features_list, labels_list = [], []
 
         with torch.no_grad():
-            with torch.no_grad():
-                for images, labels in tqdm(loader, desc="Extraindo Features"):
+            for images, genus_labels, species_labels in tqdm(loader, desc=f"Extraindo Features ({feature_type})"):
+                if isinstance(images, list):
+                    images = images[0]
+                images = images.to(self.device)
 
-                    if isinstance(images, list):
-                        images = images[0]
+                feat, proj = model(images)  # feat = backbone (2048), proj = head normalizada (128)
 
-                    images = images.to(self.device)
-                    feats = model.encoder(images)
+                # if feature_type == 'backbone':
+                #     out = feat
+                # elif feature_type == 'projection':
+                #     out = proj
+                # elif feature_type == 'both':
+                #     out = torch.cat([feat, proj], dim=1)
+                # else:
+                #     raise ValueError(f"feature_type inválido: {feature_type}")
 
-                    features_list.append(feats.cpu().numpy())
-                    labels_list.append(labels.numpy())
+                features_list.append(feat.cpu().numpy())
+                labels_list.append(species_labels.numpy())
 
-            X = np.concatenate(features_list, axis=0)
-            y = np.concatenate(labels_list, axis=0)
-            return X, y
+        return np.concatenate(features_list), np.concatenate(labels_list)
 
     def train_svm(self, X_train, y_train):
         logger.info("Iniciando GridSearch do SVM...")
