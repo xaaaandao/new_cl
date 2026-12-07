@@ -42,6 +42,9 @@ class SupConResNet(nn.Module):
             raise ValueError(f"Modelo {name} não suportado ou não mapeado.")
 
         # 2. Construir Projection Head
+        self.set_head(dim_in, feat_dim, head)
+
+    def set_head(self, dim_in: int, feat_dim: int, head: str):
         if head == 'linear':
             self.head = nn.Linear(dim_in, feat_dim)
         elif head == 'mlp':
@@ -89,6 +92,8 @@ class SupConResNet(nn.Module):
         out = F.normalize(feat_proj, dim=1)
 
         return feat, out
+
+
 
 
 class LinearClassifier(nn.Module):

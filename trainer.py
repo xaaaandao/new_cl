@@ -17,7 +17,7 @@ from dataclasses import asdict
 from config import Config
 from losses import SupConLoss
 from network import SupConResNet
-from utils import AverageMeter, accuracy
+from utils import AverageMeter
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -38,23 +38,24 @@ class SupConTrainer:
 
         self.model = self.model.to(self.cfg.train.device)
 
-        self.optimizer = optim.SGD(
-            self.model.parameters(),
-            lr=self.cfg.train.learning_rate,
-            momentum=self.cfg.train.momentum,
-            weight_decay=self.cfg.train.weight_decay
-        )
+        # self.optimizer = optim.SGD(
+        #     self.model.parameters(),
+        #     lr=self.cfg.train.learning_rate,
+        #     momentum=self.cfg.train.momentum,
+        #     weight_decay=self.cfg.train.weight_decay
+        # )
+        self.optimizer = self._make_optimizer(self.cfg.train.learning_rate)
 
         self.feats_backbone = None
         self.feats_projection_head = None
 
-    def adjust_learning_rate(self, epoch):
+    def adjust_learning_rate(self, epoch, total):
         lr = self.cfg.train.learning_rate
 
         if self.cfg.train.cosine_annealing:
             eta_min = lr * (self.cfg.train.lr_decay_rate ** 3)
             lr = eta_min + (lr - eta_min) * (
-                    1 + math.cos(math.pi * epoch / self.cfg.train.epochs)) / 2
+                    1 + math.cos(math.pi * epoch / total)) / 2
         else:
             steps = sum([epoch > e for e in self.cfg.train.lr_decay_epochs])
             if steps > 0:
@@ -73,7 +74,7 @@ class SupConTrainer:
             for param_group in self.optimizer.param_groups:
                 param_group['lr'] = lr
 
-    def train_epoch(self, epoch):
+    def train_epoch(self, epoch, level, stage_epoch):
         self.model.train()
         batch_time = AverageMeter()
         losses = AverageMeter()
@@ -88,23 +89,21 @@ class SupConTrainer:
             'labels': []
         }
 
-        for idx, (images, genus_labels, species_labels) in enumerate(self.loader):
+        for idx, (images, super, sub) in enumerate(self.loader):
             # Lógica de Warmup
-            self.warmup_learning_rate(epoch, idx, len(self.loader))
+            self.warmup_learning_rate(stage_epoch, idx, len(self.loader))
+
+            labels = super if level == 'super' else sub
 
             # Preparação dos dados
             images = torch.cat([images[0], images[1]], dim=0)
             if torch.cuda.is_available():
                 images = images.to(self.cfg.train.device, non_blocking=True)
-                genus_labels = genus_labels.to(self.cfg.train.device, non_blocking=True)
-                species_labels = species_labels.to(self.cfg.train.device, non_blocking=True)
+                labels = labels.to(self.cfg.train.device, non_blocking=True)
+                # species_labels = species_labels.to(self.cfg.train.device, non_blocking=True)
 
-            if epoch < 500:
-                bsz, out_a = self.forward(genus_labels, images)
-                loss = self.criterion(out_a, genus_labels)
-            else:
-                bsz, out_a = self.forward(genus_labels, images)
-                loss = self.criterion(out_a, species_labels)
+            bsz, out_a = self.forward(labels, images)
+            loss = self.criterion(out_a, labels)
 
             # Loss
             losses.update(loss.item(), bsz)
@@ -137,14 +136,37 @@ class SupConTrainer:
         self.set_feats_projection_head(bsz, out, labels)
         return bsz, out_a
 
-    def run(self):
-        logger.info(f"Iniciando treinamento no dispositivo: {self.cfg.train.device}")
+    def _make_optimizer(self, lr):
+        return optim.SGD(self.model.parameters(), lr=lr,
+                         momentum=self.cfg.train.momentum,
+                         weight_decay=self.cfg.train.weight_decay)
+
+    def start_stage2(self, lr):
+        model = self.model.module if isinstance(self.model, nn.DataParallel) else self.model
+        model.set_head(model.BACKBONE_DIM_DICT[self.cfg.model.name],
+                       self.cfg.model.feat_dim, 'mlp')
+        model.head.to(self.cfg.train.device)
+        self.optimizer = self._make_optimizer(lr)  # depois de trocar a cabeça
+
+    def run(self, stage1 : int = 500):
+        stage2 = self.cfg.train.epochs - stage1
+        if stage2 <= 0:
+            raise ValueError("epochs precisa ser maior que 500")
 
         for epoch in range(1, self.cfg.train.epochs + 1):
-            self.adjust_learning_rate(epoch)
+            if epoch == stage1 + 1:
+                self.start_stage2(lr=0.005)
+                self.cfg.train.learning_rate = 0.005
 
+            if epoch <= stage1:
+                level, stage_epoch, total = 'super', epoch, stage1
+            else:
+                level, stage_epoch, total = 'sub', epoch - stage1, stage2
+
+            self.adjust_learning_rate(stage_epoch, total)
             time_start = time.time()
-            loss = self.train_epoch(epoch)
+            loss = self.train_epoch(epoch, level, stage_epoch)
+            self.train_epoch(epoch, 'sub', stage_epoch)
 
             logger.info(f'Epoch {epoch} finalizada. Loss média: {loss:.4f}. Tempo: {time.time() - time_start:.2f}s')
             self.writer.add_scalar('loss', loss, epoch)
